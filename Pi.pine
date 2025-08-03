@@ -1,0 +1,68 @@
+//@version=6
+strategy("Quantum MA Strategy v6 - Optimized", overlay=true, 
+     initial_capital=100000, 
+     default_qty_type=strategy.percent_of_equity, 
+     default_qty_value=1.5, 
+     commission_type=strategy.commission.percent, 
+     commission_value=0.03,
+     pyramiding=1,
+     calc_on_every_tick=false,
+     slippage=1)
+
+// ====== الإعدادات القابلة للتخصيص ====== //
+// أوقات الجلسة
+sessionStart = input.session("0900-1600", "Trading Session")
+
+// شروط الدخول
+longSignalThreshold = input(0.15, "Long Signal Threshold")
+shortSignalThreshold = input(-0.15, "Short Signal Threshold")
+useTrendFilter = input(true, "Use Trend Filter")
+
+// إدارة المخاطر
+riskPct = input(1.0, "Risk Percentage", minval=0.1, maxval=5) / 100
+stopLossMult = input(1.5, "Stop Loss ATR Multiple")
+takeProfitMult = input(3.0, "Take Profit ATR Multiple")
+
+// ====== المؤشرات الأساسية ====== //
+atrLength = 14
+atrValue = ta.atr(atrLength)
+
+// المتوسطات المتحركة
+ma1 = ta.wma(close, 9)
+ma2 = ta.ema(close, 21)
+ma3 = ta.sma(close, 50)
+
+// ====== شروط الدخول المبسطة ====== //
+inSession = time(timeframe.period, sessionStart)
+
+uptrend = useTrendFilter ? close > ma3 : true
+downtrend = useTrendFilter ? close < ma3 : true
+
+longCondition = ta.crossover(ma1, ma2) and uptrend and inSession
+shortCondition = ta.crossunder(ma1, ma2) and downtrend and inSession
+
+// ====== إدارة المخاطر المحسنة ====== //
+positionSize = strategy.equity * riskPct / (atrValue * stopLossMult)
+
+// ====== تنفيذ الصفقات ====== //
+strategy.entry("Long", strategy.long, qty=positionSize, when=longCondition)
+strategy.entry("Short", strategy.short, qty=positionSize, when=shortCondition)
+
+strategy.exit("Exit Long", "Long", 
+    stop=close - atrValue * stopLossMult,
+    limit=close + atrValue * takeProfitMult)
+
+strategy.exit("Exit Short", "Short", 
+    stop=close + atrValue * stopLossMult,
+    limit=close - atrValue * takeProfitMult)
+
+// ====== العرض المرئي ====== //
+plot(ma1, "Fast MA", color.new(color.blue, 0))
+plot(ma2, "Medium MA", color.new(color.red, 0))
+plot(ma3, "Slow MA", color.new(color.orange, 0))
+
+bgcolor(uptrend ? color.new(color.green, 90) : 
+        downtrend ? color.new(color.red, 90) : na)
+
+plotshape(longCondition, "Long", shape.triangleup, location.belowbar, color.green, size.small)
+plotshape(shortCondition, "Short", shape.triangledown, location.abovebar, color.red, size.small)
